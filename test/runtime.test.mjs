@@ -297,3 +297,18 @@ test('history is clipped to the context budget, and the same objects come back w
   assert.equal(fitted.at(-1).parts[0].content, big, 'newest result kept whole')
   assert.equal(fitHistory(fitted, 20_000), fitted, 'stable once it fits')
 })
+
+test('a workspace given through a symlink, junction or short name still confines correctly', async (t) => {
+  const { dir, cleanup } = tempDir('rt-')
+  t.after(cleanup)
+  const real = path.join(dir, 'real')
+  fs.mkdirSync(real)
+  const link = path.join(dir, 'link')
+  fs.symlinkSync(real, link, process.platform === 'win32' ? 'junction' : 'dir')
+  const model = scripted((req) => (stepOf(req) === 0 ? [call('write_file', { path: 'a.txt', content: 'hi\n' }), done('tool_use')] : [text('ok'), done()]))
+  const rt = new AgentRuntime({ model, workspace: link, policy: { mode: 'auto-edit' } })
+  const { result } = await collect(rt.run('write'))
+  assert.equal(result.stopReason, 'end', result.error)
+  assert.equal(fs.readFileSync(path.join(real, 'a.txt'), 'utf8'), 'hi\n')
+  assert.deepEqual(result.changedFiles.length, 1)
+})

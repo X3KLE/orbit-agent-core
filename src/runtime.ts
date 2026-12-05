@@ -31,7 +31,7 @@ import type { McpHub } from './mcp.js'
 import { estimateTokens, fitHistory, normalizeHistory } from './history.js'
 import { describeShell, defaultShell } from './shell.js'
 import { Turn } from './turn.js'
-import { clipMiddle, errorMessage, isAbort, limiter, newId, pause } from './util.js'
+import { clipMiddle, errorMessage, isAbort, limiter, newId, pause, realDir } from './util.js'
 
 // ---------- Public options ----------
 
@@ -257,7 +257,7 @@ export class AgentRuntime {
     if (!options?.model) throw new Error('AgentRuntime needs a model adapter.')
     if (!options.workspace) throw new Error('AgentRuntime needs a workspace folder.')
     this.opts = options
-    this.workspace = path.resolve(options.workspace)
+    this.workspace = realDir(options.workspace)
     this.policy = options.policy instanceof PermissionPolicy ? options.policy : new PermissionPolicy(options.policy, this.workspace)
     const cp = options.checkpoints ?? true
     this.checkpoints = cp === false ? undefined : cp instanceof CheckpointStore ? cp : new CheckpointStore(cp === true ? {} : cp)

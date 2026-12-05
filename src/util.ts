@@ -1,4 +1,19 @@
+import fs from 'node:fs'
 import path from 'node:path'
+
+/**
+ * The folder's canonical location: symlinks and junctions resolved, Windows 8.3 short names expanded
+ * (C:UsersRUNNER~1 → C:Usersunneradmin), macOS /var → /private/var. Tool paths are resolved the
+ * same way, so confinement compares like with like. Falls back to path.resolve for missing folders.
+ */
+export function realDir(p: string): string {
+  const abs = path.resolve(p)
+  try {
+    return fs.realpathSync.native(abs)
+  } catch {
+    return abs
+  }
+}
 
 /** File systems that ignore case: keys for locks and leases must fold case there. */
 export const CASE_INSENSITIVE_FS = process.platform === 'win32' || process.platform === 'darwin'
