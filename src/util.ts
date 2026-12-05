@@ -4,14 +4,22 @@ import path from 'node:path'
 /**
  * The folder's canonical location: symlinks and junctions resolved, Windows 8.3 short names expanded
  * (C:UsersRUNNER~1 → C:Usersunneradmin), macOS /var → /private/var. Tool paths are resolved the
- * same way, so confinement compares like with like. Falls back to path.resolve for missing folders.
+ * same way, so confinement compares like with like. For a path that does not exist yet, its deepest existing folder is resolved.
  */
 export function realDir(p: string): string {
   const abs = path.resolve(p)
-  try {
-    return fs.realpathSync.native(abs)
-  } catch {
-    return abs
+  const rest: string[] = []
+  for (let probe = abs; ; ) {
+    try {
+      const real = fs.realpathSync.native(probe)
+      return rest.length ? path.join(real, ...rest.reverse()) : real
+    } catch {
+      // Not there (yet): resolve the deepest folder that exists and keep the rest as written.
+      const up = path.dirname(probe)
+      if (up === probe) return abs
+      rest.push(path.basename(probe))
+      probe = up
+    }
   }
 }
 
