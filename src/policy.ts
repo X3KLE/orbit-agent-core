@@ -1,7 +1,7 @@
 import path from 'node:path'
 import type { PermissionAction, ToolKind } from './types.js'
 import { analyzeCommand, dangerousCommand, segmentMatches } from './commands.js'
-import { CASE_INSENSITIVE_FS, isInside, pathKey, wildcard } from './util.js'
+import { CASE_INSENSITIVE_FS, isInside, pathKey, realDir, wildcard } from './util.js'
 
 /**
  * - ask:       reads run; edits, commands, network and MCP calls ask the approver.
@@ -133,13 +133,13 @@ export class PermissionPolicy {
     options: PolicyOptions = {},
     readonly workspace: string = process.cwd()
   ) {
-    this.workspace = path.resolve(workspace)
+    this.workspace = realDir(workspace)
     this.mode = options.mode ?? 'ask'
     this.rules = options.rules ?? []
     this.allowCommands = (options.allowCommands ?? []).filter((x) => x.trim())
     this.denyCommands = (options.denyCommands ?? []).filter((x) => x.trim())
     this.dangerous = options.dangerousCommands ?? 'deny'
-    this.roots = [this.workspace, ...(options.roots ?? []).map((r) => path.resolve(this.workspace, r))]
+    this.roots = [this.workspace, ...(options.roots ?? []).map((r) => realDir(path.resolve(this.workspace, r)))]
     this.rootPrefixes = this.roots.map(keyPrefix)
     this.outsideRoots = options.outsideRoots ?? 'deny'
     const prot = [...(options.protectSystemPaths === false ? [] : systemPaths()), ...(options.protectedPaths ?? [])]
