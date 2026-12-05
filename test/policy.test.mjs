@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import path from 'node:path'
 import { PermissionPolicy, Grants, analyzeCommand, dangerousCommand } from '../dist/index.js'
 import { tempDir } from './helpers.mjs'
@@ -119,4 +120,18 @@ test('a decision is fast', () => {
   for (let i = 0; i < 20_000; i++) p.check(c)
   const per = (performance.now() - t) / 20_000
   assert.ok(per < 0.05, `${per.toFixed(4)} ms per decision`)
+})
+
+test('a workspace reached through a link accepts both spellings of its paths', () => {
+  const real = path.join(ws, 'real-ws')
+  const link = path.join(ws, 'link-ws')
+  fs.mkdirSync(real, { recursive: true })
+  if (!fs.existsSync(link)) fs.symlinkSync(real, link, process.platform === 'win32' ? 'junction' : 'dir')
+  const p = new PermissionPolicy({ mode: 'auto-edit', protectedPaths: ['.env'] }, link)
+  const w = (abs) => p.check({ name: 'write_file', kind: 'write', args: {}, paths: [abs] }).action
+  assert.equal(w(path.join(link, 'a.txt')), 'allow')
+  assert.equal(w(path.join(real, 'a.txt')), 'allow')
+  assert.equal(w(path.join(real, '.env')), 'deny')
+  assert.equal(w(path.join(link, '.env')), 'deny')
+  assert.equal(w(path.join(ws, 'outside.txt')), 'deny')
 })
