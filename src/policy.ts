@@ -112,6 +112,8 @@ const keyPrefix = (dir: string) => {
   const k = pathKey(dir)
   return k.endsWith(path.sep) ? k : k + path.sep
 }
+/** A folder as given and as its canonical path, which tool paths may use instead (symlinks, 8.3 names, /private/var). */
+const spellings = (dir: string) => [dir, realDir(dir)]
 const under = (prefix: string, key: string) => key.startsWith(prefix) || key + path.sep === prefix
 
 /**
@@ -126,6 +128,7 @@ export class PermissionPolicy {
   private readonly dangerous: 'deny' | 'ask'
   private readonly roots: string[]
   private readonly rootPrefixes: string[]
+  private readonly realWorkspace: string
   private readonly outsideRoots: PermissionAction
   private readonly protectedTests: { test: PathTest; label: string }[]
 
@@ -133,14 +136,15 @@ export class PermissionPolicy {
     options: PolicyOptions = {},
     readonly workspace: string = process.cwd()
   ) {
-    this.workspace = realDir(workspace)
+    this.workspace = path.resolve(workspace)
+    this.realWorkspace = realDir(this.workspace)
     this.mode = options.mode ?? 'ask'
     this.rules = options.rules ?? []
     this.allowCommands = (options.allowCommands ?? []).filter((x) => x.trim())
     this.denyCommands = (options.denyCommands ?? []).filter((x) => x.trim())
     this.dangerous = options.dangerousCommands ?? 'deny'
-    this.roots = [this.workspace, ...(options.roots ?? []).map((r) => realDir(path.resolve(this.workspace, r)))]
-    this.rootPrefixes = this.roots.map(keyPrefix)
+    this.roots = [this.workspace, ...(options.roots ?? []).map((r) => path.resolve(this.workspace, r))]
+    this.rootPrefixes = [...new Set(this.roots.flatMap(spellings).map(keyPrefix))]
     this.outsideRoots = options.outsideRoots ?? 'deny'
     const prot = [...(options.protectSystemPaths === false ? [] : systemPaths()), ...(options.protectedPaths ?? [])]
     this.protectedTests = prot.map((p) => ({ test: this.compilePath(p), label: p }))
@@ -152,13 +156,14 @@ export class PermissionPolicy {
       const re = wildcard(slash(abs).replace(/\\/g, '/'), CASE_INSENSITIVE_FS)
       return (x) => re.test(slash(x))
     }
-    const prefix = keyPrefix(path.resolve(this.workspace, p))
-    return (_x, key) => under(prefix, key)
+    const prefixes = [...new Set(spellings(path.resolve(this.workspace, p)).map(keyPrefix))]
+    return (_x, key) => prefixes.some((pre) => under(pre, key))
   }
 
   /** Workspace-relative with "/" separators when inside, otherwise absolute with "/". */
   displayPath(abs: string): string {
     if (isInside(this.workspace, abs)) return slash(path.relative(this.workspace, abs)) || '.'
+    if (this.realWorkspace !== this.workspace && isInside(this.realWorkspace, abs)) return slash(path.relative(this.realWorkspace, abs)) || '.'
     return slash(abs)
   }
 
